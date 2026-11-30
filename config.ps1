@@ -1,5 +1,17 @@
-﻿# Настройки трекера цен PS5 на OLX.uz
+﻿# Настройки трекера цен на консоли (OLX.uz + Telegram).
+# Здесь общие настройки и всё про PS5. Для других консолей поверх этого файла
+# читается config-<консоль>.ps1 (например config-xbox.ps1), он переопределяет нужное.
 # Меняй здесь, основной скрипт трогать не нужно.
+
+# --- Консоли: у каждой своя страница и своя история, между собой они не связаны ---
+# dir: подпапка в data/ и docs/ (у PS5 пустая, чтобы старые адреса не сломались)
+$Products = [ordered]@{
+    ps5  = @{ name = 'PS5';           dir = '' }
+    xbox = @{ name = 'Xbox Series X'; dir = 'xbox' }
+}
+
+# --- PS5 ---
+$ProductName = 'PS5'
 
 # --- Поиск ---
 $CategoryId = 101                                   # OLX.uz: "Игровые приставки"
@@ -22,14 +34,17 @@ $RxTgCity = 'toshkent|ташкент|tashkent|malika'
 $RxTgSold = 'sotildi|sotilgan|sotldi|продано|продана|\bпродан\b|\bsold\b'
 
 # --- Фильтры по заголовку (регулярки, регистр не важен) ---
-# В заголовке обязательно должно быть упоминание PS5
-$RxIsPs5    = 'ps\s?5|пс\s?5|play\s?station\w{0,2}\W{0,3}5|плейстейшн\s?5|плейстейшен\s?5|playsteyshon\s?5'
+# В заголовке обязательно должно быть упоминание консоли
+$RxIsProduct = 'ps\s?5|пс\s?5|play\s?station\w{0,2}\W{0,3}5|плейстейшн\s?5|плейстейшен\s?5|playsteyshon\s?5'
 # Мусор: другие консоли, оптовые "приманки", аренда, аксессуары, игры, ремонт, "куплю"
 $RxExclude  = 'ps\s?[1-4]\b|пс\s?[1-4]\b|playstation\s?[1-4]\b|xbox|nintendo|switch|optom|оптом|оптов|optov|аренд|arenda|prokat|прокат|ijara|' +
               'куплю|sotib\s?olaman|обмен|almash|джойстик|джостик|jostik|joystik|djoystik|геймпад|gamepad|dualsense|controller|' +
               '\bvr\d?\b|portal|portable|руль|rul\b|компьютер|kompyuter|клуб|klub|' +
               'ремонт|remont|запчаст|сломан|chexol|чехол|наклейк|' +
               'подставк|зарядн|televizor|телевизор|monitor|монитор'
+# Аксессуары, у которых слово стоит ДО названия консоли ("Геймпад для ..."). У PS5 не используется:
+# там такие слова отсекаются в $RxExclude целиком.
+$RxAccessoryLead = ''
 # Объявления сразу про несколько моделей ("Fat/Slim/Pro", "с дисководом и без") - цена там "от", портит минимум
 $RxMulti    = '(fat|slim|pro)\s*[/\\|,]\s*(fat|slim|pro)|disk\s*/\s*no\s*disk|и\s+без\s+дисковод|va\s+disksiz'
 # Взломанные / прошитые консоли (у них старая прошивка: GTA 6 и онлайн на них не пойдут)
@@ -38,6 +53,11 @@ $RxHacked   = 'vzlom|vzlim|взлом|прошит|прошив|proshiv|goldhen|
 $RxPro      = '(?<![a-zа-я])pro\b'
 $RxDigital  = 'digital|digtal|dgtil|didjital|диджитал|цифров|без\s?диск|diskovodsiz|diskavodsiz|disksiz|disk\s?siz'
 $RxDisc     = 'disk\s?drayver|приводом|дисковод|дискавод|diskovod|diskavod|diskavot|diskovot|discovod|diskli|с\s?диск|\bdisc\b|\bdisk\b|\bcd\b|blu-?ray'
+# Модель определяется по первому совпавшему правилу, иначе $DefaultModel. $Models: порядок на графиках.
+$ModelRules   = @(@{ name = 'Pro'; rx = $RxPro }, @{ name = 'Digital'; rx = $RxDigital }, @{ name = 'С дисководом'; rx = $RxDisc })
+$DefaultModel = 'Не указано'
+$Models       = @('Digital', 'С дисководом', 'Pro', 'Не указано')
+$HackedNote   = 'GTA 6 на них не запустится'
 
 # --- Очистка цен ---
 $MinUsd        = 200      # дешевле: почти всегда аксессуар, приманка или скам

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Цены на PS5</title>
+<title>Цены на консоли</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root {
@@ -65,6 +65,13 @@ body {
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 48px; }
+.products { display: flex; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--border); }
+.products a {
+  padding: 8px 14px 10px; color: var(--text-secondary); text-decoration: none; font-weight: 600; font-size: 15px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.products a:hover { color: var(--text-primary); }
+.products a[aria-current="page"] { color: var(--text-primary); border-bottom-color: var(--series-1); }
 header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; margin-bottom: 20px; }
 h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
 .sub { color: var(--text-secondary); margin: 0; }
@@ -130,9 +137,10 @@ details[open] summary { margin-bottom: 10px; }
 </head>
 <body>
 <main>
+  <nav class="products" id="products" aria-label="Консоль"></nav>
   <header>
     <div>
-      <h1>Цены на PS5: OLX.uz и Telegram</h1>
+      <h1 id="title">Цены: OLX.uz и Telegram</h1>
       <p class="sub" id="sub"></p>
     </div>
     <div class="tools">
@@ -235,6 +243,18 @@ const fmt = (n, c = cur) => n == null ? '—' : (c === 'usd'
 const fmtAxis = (n) => cur === 'usd' ? '$' + Math.round(n).toLocaleString('ru-RU') : (n / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' млн';
 const dLabel = (s) => { const [y, m, d] = s.split('-'); return d + '.' + m; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Название консоли и переключатель между страницами консолей (у каждой своя история)
+function renderProduct() {
+  const name = (DATA.product && DATA.product.name) || 'PS5';
+  document.title = `Цены на ${name}`;
+  document.getElementById('title').textContent = `Цены на ${name}: OLX.uz и Telegram`;
+  const nav = DATA.nav || [];
+  const el = document.getElementById('products');
+  el.hidden = nav.length < 2;
+  el.innerHTML = nav.map((p) =>
+    `<a href="${esc(p.href)}"${p.active ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
+}
+
 function renderHeader() {
   const lastOf = (k) => (DATA.sources[k] ? DATA.sources[k].days.slice(-1)[0] : { n: 0 });
   const nOlx = lastOf('olx').n, nTg = lastOf('tg').n;
@@ -412,6 +432,7 @@ function bindSeg(attr, get, set, key) {
   });
 }
 setSource(src);
+renderProduct();
 bindSeg('cur', () => cur, (v) => { cur = v; }, 'ps5cur');
 bindSeg('src', () => src, (v) => setSource(v), 'ps5src');
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderCharts);

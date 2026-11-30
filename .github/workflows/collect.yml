@@ -1,11 +1,11 @@
-name: Сбор цен PS5
+name: Сбор цен на консоли
 
 on:
   schedule:
     - cron: '0 5 * * *'   # 05:00 UTC = 10:00 по Ташкенту (GitHub может запустить с опозданием до ~30 минут)
   push:                    # пересобрать сразу после изменения кода
     branches: [main]
-    paths: ['ps5-tracker.ps1', 'config.ps1', 'report-template.html', '.github/workflows/collect.yml']
+    paths: ['ps5-tracker.ps1', 'config.ps1', 'config-*.ps1', 'report-template.html', '.github/workflows/collect.yml']
   workflow_dispatch:       # кнопка "Обновить" на странице и ручной запуск
     inputs:
       telegram:
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Собрать цены с OLX.uz
+      - name: Собрать цены PS5
         shell: pwsh
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -39,12 +39,23 @@ jobs:
         run: |
           if ($env:TG_SEND -eq 'true') { ./ps5-tracker.ps1 } else { ./ps5-tracker.ps1 -NoTelegram }
 
+      # Отдельный шаг: если сбор Xbox упадёт, страница PS5 всё равно обновится
+      - name: Собрать цены Xbox Series X
+        continue-on-error: true
+        shell: pwsh
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_SEND: ${{ github.event_name == 'schedule' || inputs.telegram }}
+        run: |
+          if ($env:TG_SEND -eq 'true') { ./ps5-tracker.ps1 -Product xbox } else { ./ps5-tracker.ps1 -Product xbox -NoTelegram }
+
       - name: Сохранить историю в репозиторий
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/listings.csv data/summary.txt docs
-          git diff --cached --quiet || git commit -m "Цены PS5 за $(TZ=Asia/Tashkent date +%F)"
+          git add data/listings.csv data/summary.txt data/xbox/listings.csv data/xbox/summary.txt docs
+          git diff --cached --quiet || git commit -m "Цены PS5 и Xbox за $(TZ=Asia/Tashkent date +%F)"
           git push
 
       - uses: actions/configure-pages@v6

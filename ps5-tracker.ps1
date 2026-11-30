@@ -1,11 +1,14 @@
 ﻿<#
-  Трекер цен PS5: OLX.uz + публичные Telegram-каналы.
-  Обычный запуск (раз в день):  .\ps5-tracker.ps1
+  Трекер цен на консоли: OLX.uz + публичные Telegram-каналы.
+  У каждой консоли своя история и своя страница (список в config.ps1, $Products).
+  Обычный запуск (раз в день):  .\ps5-tracker.ps1             (PS5)
+  Другая консоль:               .\ps5-tracker.ps1 -Product xbox
   Оценить историю OLX назад:    .\ps5-tracker.ps1 -Backfill -BackfillDays 10
   Только пересобрать страницу:  .\ps5-tracker.ps1 -ReportOnly
   Узнать chat_id для Telegram:  .\ps5-tracker.ps1 -GetChatId
 #>
 param(
+    [string]$Product = 'ps5',
     [switch]$Backfill,
     [int]$BackfillDays = 10,
     [switch]$ReportOnly,
@@ -19,13 +22,19 @@ $ErrorActionPreference = 'Stop'
 
 $Root = $PSScriptRoot
 . (Join-Path $Root 'config.ps1')
+$Product = $Product.ToLower()
+if (-not $Products.Contains($Product)) { Write-Host ("Неизвестная консоль '{0}'. Есть: {1}" -f $Product, ($Products.Keys -join ', ')); exit 1 }
+if ($Product -ne 'ps5') { . (Join-Path $Root "config-$Product.ps1") }   # настройки консоли поверх общих
+$ProductDir = $Products[$Product].dir
 
 $DataDir = Join-Path $Root 'data'
+if ($ProductDir) { $DataDir = Join-Path $DataDir $ProductDir }
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 $CsvPath     = Join-Path $DataDir 'listings.csv'
 $LogPath     = Join-Path $DataDir 'run.log'
 $DocsDir     = Join-Path $Root 'docs'      # отсюда GitHub Pages раздаёт страницу
-if (-not (Test-Path $DocsDir)) { New-Item -ItemType Directory -Path $DocsDir | Out-Null }
+if ($ProductDir) { $DocsDir = Join-Path $DocsDir $ProductDir }
+if (-not (Test-Path $DocsDir)) { New-Item -ItemType Directory -Path $DocsDir -Force | Out-Null }
 $ReportPath  = Join-Path $DocsDir 'index.html'
 $StatusPath  = Join-Path $DocsDir 'status.json'
 $SummaryPath = Join-Path $DataDir 'summary.txt'
@@ -37,7 +46,6 @@ $script:Rate = $FallbackRate
 # Что вернул каждый источник за этот запуск. Пишется в docs/status.json, чтобы было видно,
 # если какой-то сайт перестал отдавать данные (например, начал блокировать серверы GitHub).
 $script:Health = [ordered]@{}
-$Models = @('Digital', 'С дисководом', 'Pro', 'Не указано')
 
 function Write-Log([string]$Message) {
     $line = '{0} {1}' -f (Get-TashkentNow).ToString('yyyy-MM-dd HH:mm:ss'), $Message
@@ -67,11 +75,18 @@ function ConvertTo-TashkentDate($Value) {
 }
 
 function Get-Model([string]$Title) {
-    if ($Title -match $RxPro)     { return 'Pro' }
-    if ($Title -match $RxDigital) { return 'Digital' }
-    if ($Title -match $RxDisc)    { return 'С дисководом' }
-    return 'Не указано'
+    foreach ($r in $ModelRules) { if ($Title -match $r.rx) { return $r.name } }
+    return $DefaultModel
 }
+
+# Аксессуар, если его слово стоит до названия консоли: "Геймпад ... Series X" (а "Series X + 2 геймпада" - консоль)
+function Test-AccessoryLead([string]$Text) {
+    if (-not $RxAccessoryLead) { return $false }
+    $m = [regex]::Match($Text, $RxIsProduct, 'IgnoreCase')
+    return ($m.Success -and $Text.Substring(0, $m.Index) -match $RxAccessoryLead)
+}
+
+function Test-Junk([string]$Text) { ($Text -match $RxExclude) -or (Test-AccessoryLead $Text) }
 
 # ---------------------------------------------------------------- Telegram-бот (сводка)
 function Send-Telegram([string]$Text) {
@@ -135,12 +150,12 @@ function Invoke-CollectOlx {
     Write-Log ("Курс по объявлениям: 1 у.е. = {0} сум" -f (Format-Num $script:Rate))
 
     $rows = New-Object System.Collections.ArrayList
-    $skipped = @{ notps5 = 0; junk = 0; multi = 0; noprice = 0; range = 0 }
+    $skipped = @{ notproduct = 0; junk = 0; multi = 0; noprice = 0; range = 0 }
     foreach ($o in $raw.Values) {
         $t = [string]$o.title
         if ($o.offer_type -and $o.offer_type -ne 'offer') { $skipped.junk++; continue }
-        if ($t -notmatch $RxIsPs5) { $skipped.notps5++; continue }
-        if ($t -match $RxExclude)  { $skipped.junk++; continue }
+        if ($t -notmatch $RxIsProduct) { $skipped.notproduct++; continue }
+        if (Test-Junk $t)              { $skipped.junk++; continue }
         if ($t -match $RxMulti -or ($t -match $RxDigital -and $t -match $RxDisc -and $t -notmatch $RxPro)) { $skipped.multi++; continue }
         $p = Get-Price $o
         if (-not $p -or -not $p.value) { $skipped.noprice++; continue }
@@ -168,9 +183,9 @@ function Invoke-CollectOlx {
             origin    = 'olx'
         })
     }
-    Write-Log ("OLX: отобрано PS5 {0} (не PS5: {1}, мусор: {2}, сразу несколько моделей: {3}, без цены: {4}, вне диапазона цен: {5})" -f `
-        $rows.Count, $skipped.notps5, $skipped.junk, $skipped.multi, $skipped.noprice, $skipped.range)
-    $script:Health['olx'] = "объявлений $($raw.Count), PS5 $($rows.Count)"
+    Write-Log ("OLX: отобрано {0} {1} (не {0}: {2}, мусор: {3}, сразу несколько моделей: {4}, без цены: {5}, вне диапазона цен: {6})" -f `
+        $ProductName, $rows.Count, $skipped.notproduct, $skipped.junk, $skipped.multi, $skipped.noprice, $skipped.range)
+    $script:Health['olx'] = "объявлений $($raw.Count), $ProductName $($rows.Count)"
     return , $rows
 }
 
@@ -243,7 +258,7 @@ function Get-CleanTitle([string]$Text) {
     return $t
 }
 
-# Разбор поста построчно: строка с PS5 открывает позицию, первая подходящая цена после неё её закрывает.
+# Разбор поста построчно: строка с названием консоли открывает позицию, первая подходящая цена после неё её закрывает.
 # Так читаются и прайс-листы на несколько моделей, и анкеты "PlayStation:5 slim ... Narxi:630$".
 function Get-TgItems($Msg) {
     $items = New-Object System.Collections.ArrayList
@@ -255,8 +270,8 @@ function Get-TgItems($Msg) {
     foreach ($raw in ($Msg.text -split "`n")) {
         $l = $raw.Trim()
         if (-not $l) { continue }
-        if ($l -match $RxIsPs5) {
-            if ($l -match $RxExclude -or $l -match $RxMulti) { $title = $null; $ctx.Clear(); continue }
+        if ($l -match $RxIsProduct) {
+            if ((Test-Junk $l) -or $l -match $RxMulti) { $title = $null; $ctx.Clear(); continue }
             $title = $l; $ctx.Clear(); $ctx.Add($l)
         } elseif ($title) { $ctx.Add($l) }
         if (-not $title) { continue }
@@ -265,8 +280,8 @@ function Get-TgItems($Msg) {
 
         $all = $ctx -join ' '
         $model = Get-Model $title
-        if ($model -eq 'Не указано' -and -not ($all -match $RxDigital -and $all -match $RxDisc)) { $model = Get-Model $all }
-        # Название: строка с PS5 и пара следующих коротких строк (б/у, память), без строки с ценой
+        if ($model -eq $DefaultModel -and -not ($all -match $RxDigital -and $all -match $RxDisc)) { $model = Get-Model $all }
+        # Название: строка с консолью и пара следующих коротких строк (б/у, память), без строки с ценой
         $parts = if ($ctx.Count -gt 1) { @($ctx | Select-Object -First ([math]::Min(3, $ctx.Count - 1))) } else { @($ctx) }
         $n++
         [void]$items.Add([pscustomobject]@{
@@ -297,7 +312,7 @@ function Invoke-CollectTelegram {
         $msgs = Get-TgMessages $ch $since
         $cnt = 0
         foreach ($m in $msgs) { foreach ($it in (Get-TgItems $m)) { [void]$items.Add($it); $cnt++ } }
-        Write-Log ("Telegram @{0}: постов {1}, позиций PS5 с ценой {2}" -f $ch, $msgs.Count, $cnt)
+        Write-Log ("Telegram @{0}: постов {1}, позиций {2} с ценой {3}" -f $ch, $msgs.Count, $ProductName, $cnt)
         if (-not $script:Health.Contains("tg:$ch")) { $script:Health["tg:$ch"] = "постов $($msgs.Count), позиций $cnt" }
     }
     return , $items
@@ -440,8 +455,16 @@ function Build-Stats($History) {
 # ---------------------------------------------------------------- Страница и сводка
 function Write-Report($Stats) {
     $generated = (Get-TashkentNow).ToString('dd.MM.yyyy HH:mm')
+    # Переключатель консолей вверху страницы: ссылки относительно папки текущей страницы
+    $up = if ($ProductDir) { '../' } else { '' }
+    $nav = @(foreach ($k in $Products.Keys) {
+        $d = $Products[$k].dir
+        [ordered]@{ name = $Products[$k].name; href = $(if ($d) { "$up$d/" } elseif ($up) { $up } else { './' }); active = ($k -eq $Product) }
+    })
     $data = [ordered]@{
         generated = $generated
+        product   = [ordered]@{ key = $Product; name = $ProductName }
+        nav       = $nav
         repo      = [string]$env:GITHUB_REPOSITORY
         models    = $Models
         tg        = [ordered]@{ channels = @($TgChannels); activeDays = $TgActiveDays }
@@ -476,7 +499,7 @@ function Write-Summary($Stats) {
     $enc = { param($s) [Net.WebUtility]::HtmlEncode($s) }
 
     $L = New-Object System.Collections.Generic.List[string]
-    $L.Add(('{0} <b>Цены на PS5, {1}</b>' -f [char]::ConvertFromUtf32(0x1F3AE), ([datetime]$t.date).ToString('dd.MM.yyyy')))
+    $L.Add(('{0} <b>Цены на {1}, {2}</b>' -f [char]::ConvertFromUtf32(0x1F3AE), $ProductName, ([datetime]$t.date).ToString('dd.MM.yyyy')))
     $L.Add('')
     $L.Add(('Предложений: <b>{0}</b>{1} · OLX {2}, Telegram {3}' -f $t.n, $(if ($y) { " (вчера $($y.n))" } else { '' }), $nOlx, $nTg))
     $L.Add(('Медиана: <b>${0}</b>{1}' -f (Format-Num $t.usd.median), (Get-Delta $t.usd.median $y.usd.median)))
@@ -500,7 +523,7 @@ function Write-Summary($Stats) {
         $where = if ($r.origin -like 'tg:*') { '@' + $r.origin.Substring(3) } elseif ($r.city) { $r.city } else { 'OLX' }
         $L.Add(('{0}. <b>${1}</b> · {2} · <a href="{3}">{4}</a>' -f $i, (Format-Num $r.price_usd), (& $enc $where), $r.url, (& $enc $title)))
     }
-    if ($t.hacked) { $L.Add(''); $L.Add(("Взломанных не считал: {0} шт. (GTA 6 на них не запустится)" -f $t.hacked)) }
+    if ($t.hacked) { $L.Add(''); $L.Add(("Взломанных не считал: {0} шт.{1}" -f $t.hacked, $(if ($HackedNote) { " ($HackedNote)" } else { '' }))) }
     $text = $L -join "`n"
     [IO.File]::WriteAllText($SummaryPath, $text, (New-Object Text.UTF8Encoding $false))
     return $text
@@ -510,7 +533,7 @@ function Write-Summary($Stats) {
 $history = Read-History
 
 if (-not $ReportOnly) {
-    Write-Log '=== Сбор цен PS5 ==='
+    Write-Log "=== Сбор цен $ProductName ==="
     $olxRows = Invoke-CollectOlx
     if ($olxRows.Count -eq 0) { Write-Log 'С OLX ничего не собрано: сайт недоступен или поменял API. История не тронута.'; exit 1 }
     $tgItems = if ($TgChannels) { Invoke-CollectTelegram } else { @() }

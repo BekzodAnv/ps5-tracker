@@ -1,3 +1,4 @@
 /data/run.log
 /report.html
 /summary.txt
+/data/*/run.log
