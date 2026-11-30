@@ -16,17 +16,18 @@ $TgChannels = @('GameTech_PS', 'topgameuzb', 'pllayboxuz', 'ps_malika_a34', 'Gam
 # --- Фильтры по заголовку ---
 # Series X в любом написании: "Xbox Series X", "X box series x", "Xbox серии X"
 $RxIsProduct = '(?<![a-z])series\s?x\b|серии?\s?x\b|сериес\s?(?:x|икс)\b|series\s?икс'
-# Мусор: Series S и Xbox One, совместимые "X|S" аксессуары, другие консоли, подписки, игры, аренда, "куплю"
+# Мусор где угодно в заголовке: Series S и Xbox One, совместимые "X|S" аксессуары, другие консоли,
 $RxExclude = 'series\s?s\b|series\s?x\s?[|/\\,&]?\s?s\b|\bs\s?[|/\\]\s?x\b|\bx\s?[|/\\]\s?s\b|xbox\s?one|\bone\s?[xs]\b|\b360\b|' +
              'ps\s?[1-5]\b|пс\s?[1-5]\b|playstation|плейстейшн|nintendo|switch|steam\s?deck|' +
              'optom|оптом|оптов|optov|аренд|arenda|prokat|прокат|ijara|куплю|sotib\s?olaman|обмен|obmen|almash|' +
-             '(?:^|\s)для\s|uchun|\bfor\s|подписк|obuna|ключ|kalit|\bkey\b|' +
-             'ремонт|remont|запчаст|сломан|расширени|expansion|storage\b|' +
-             'чехол|наклейк|подставк|зарядн|televizor|телевизор|monitor|монитор|hdmi|кабел'
-# Если слово аксессуара стоит ДО названия консоли, это аксессуар ("Геймпад ... Series X").
-# Если после ("Xbox Series X + 2 геймпада"), это консоль в комплекте, такие оставляем.
+             'ремонт|remont|запчаст|сломан'
+# Если слово аксессуара, подписки или игры стоит ДО названия консоли, продают не консоль:
+# "Геймпад ... Series X", "Подписка Game Pass для Series X". Если после ("Xbox Series X + 2 геймпада",
+# "Xbox Series X с подпиской Game Pass"), это консоль в комплекте, такие оставляем.
 $RxAccessoryLead = 'controller|контроллер|джойстик|джостик|jostik|joystik|геймпад|gamepad|руль|\brul\b|наушник|headset|' +
-                   'карта|card|\bssd\b|game\s?pass|gamepass|игра|o.yin\b|mixtape'
+                   'карта|card|\bssd\b|game\s?pass|gamepass|подписк|obuna|ключ|kalit|\bkey\b|игра|o.yin\b|mixtape|' +
+                   'расширени|expansion|storage\b|чехол|наклейк|подставк|зарядн|hdmi|кабел|televizor|телевизор|monitor|монитор|' +
+                   '(?:^|\s)для\s|uchun|\bfor\s'
 $RxMulti  = 'disk\s*/\s*no\s*disk|и\s+без\s+дисковод|va\s+disksiz'
 # Xbox почти не взламывают, отмечаем только явные случаи
 $RxHacked = 'прошит|прошив|proshiv|jailbreak|взлом|vzlom'
