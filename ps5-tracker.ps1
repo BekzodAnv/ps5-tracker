@@ -265,6 +265,7 @@ function Get-TgItems($Msg) {
     $title = $null
     $ctx = New-Object System.Collections.Generic.List[string]
     $n = 0
+    $cheap = 0   # сколько цен ниже $MinUsd встретилось после строки с консолью
     if ($Msg.text -match $RxTgSold) { return , $items }
     $city = if ($Msg.text -match $RxTgCity) { 'Ташкент' } else { '' }
     foreach ($raw in ($Msg.text -split "`n")) {
@@ -272,11 +273,22 @@ function Get-TgItems($Msg) {
         if (-not $l) { continue }
         if ($l -match $RxIsProduct) {
             if ((Test-Junk $l) -or $l -match $RxMulti) { $title = $null; $ctx.Clear(); continue }
-            $title = $l; $ctx.Clear(); $ctx.Add($l)
-        } elseif ($title) { $ctx.Add($l) }
+            $title = $l; $ctx.Clear(); $ctx.Add($l); $cheap = 0
+        } elseif ($title) {
+            # Строка про другую консоль или слишком далеко от названия: цена ниже уже не про эту позицию
+            if ($l -match $RxExclude -or $ctx.Count -ge 10) { $title = $null; $ctx.Clear(); continue }
+            $ctx.Add($l)
+        }
         if (-not $title) { continue }
         $p = Get-TgPrice $l
-        if (-not $p -or $p.usd -lt $MinUsd -or $p.usd -gt $MaxUsd) { continue }   # "+65$ за джойстик" не закрывает позицию
+        if (-not $p) { continue }
+        if ($p.usd -lt $MinUsd -or $p.usd -gt $MaxUsd) {
+            # Одна дешёвая цена ("+65$ за джойстик") позицию не закрывает. Две и больше значат, что под строкой
+            # с PS5 идёт прайс на аксессуары ("Ps5 dualsense: белый 65$, красный 85$..."), и позицию бросаем,
+            # иначе её закроет цена следующего товара из прайса.
+            if (++$cheap -ge 2) { $title = $null; $ctx.Clear() }
+            continue
+        }
 
         $all = $ctx -join ' '
         $model = Get-Model $title

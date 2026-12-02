@@ -17,6 +17,7 @@ $TgChannels = @('GameTech_PS', 'topgameuzb', 'pllayboxuz', 'ps_malika_a34', 'Gam
 # Series X в любом написании: "Xbox Series X", "X box series x", "Xbox серии X"
 $RxIsProduct = '(?<![a-z])series\s?x\b|серии?\s?x\b|сериес\s?(?:x|икс)\b|series\s?икс'
 # Мусор где угодно в заголовке: Series S и Xbox One, совместимые "X|S" аксессуары, другие консоли,
+# аренда, "куплю", обмен, ремонт и сломанные
 $RxExclude = 'series\s?s\b|series\s?x\s?[|/\\,&]?\s?s\b|\bs\s?[|/\\]\s?x\b|\bx\s?[|/\\]\s?s\b|xbox\s?one|\bone\s?[xs]\b|\b360\b|' +
              'ps\s?[1-5]\b|пс\s?[1-5]\b|playstation|плейстейшн|nintendo|switch|steam\s?deck|' +
              'optom|оптом|оптов|optov|аренд|arenda|prokat|прокат|ijara|куплю|sotib\s?olaman|обмен|obmen|almash|' +
