@@ -1,8 +1,13 @@
 name: Сбор цен на консоли
 
 on:
+  # GitHub запускает расписание с опозданием, иногда на много часов, поэтому запусков три.
+  # Каждый следующий за день просто заменяет сегодняшние данные более свежими.
+  # Минуты не круглые: в начале часа очередь у GitHub самая длинная.
   schedule:
-    - cron: '0 5 * * *'   # 05:00 UTC = 10:00 по Ташкенту (GitHub может запустить с опозданием до ~30 минут)
+    - cron: '23 0 * * *'   # 05:23 по Ташкенту
+    - cron: '23 3 * * *'   # 08:23 по Ташкенту, только этот запуск шлёт сводку в Telegram
+    - cron: '53 4 * * *'   # 09:53 по Ташкенту
   push:                    # пересобрать сразу после изменения кода
     branches: [main]
     paths: ['ps5-tracker.ps1', 'config.ps1', 'config-*.ps1', 'report-template.html', '.github/workflows/collect.yml']
@@ -35,7 +40,7 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TG_SEND: ${{ github.event_name == 'schedule' || inputs.telegram }}
+          TG_SEND: ${{ github.event.schedule == '23 3 * * *' || inputs.telegram }}
         run: |
           if ($env:TG_SEND -eq 'true') { ./ps5-tracker.ps1 } else { ./ps5-tracker.ps1 -NoTelegram }
 
@@ -46,7 +51,7 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TG_SEND: ${{ github.event_name == 'schedule' || inputs.telegram }}
+          TG_SEND: ${{ github.event.schedule == '23 3 * * *' || inputs.telegram }}
         run: |
           if ($env:TG_SEND -eq 'true') { ./ps5-tracker.ps1 -Product xbox } else { ./ps5-tracker.ps1 -Product xbox -NoTelegram }
 
@@ -56,7 +61,13 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/listings.csv data/summary.txt data/xbox/listings.csv data/xbox/summary.txt docs
           git diff --cached --quiet || git commit -m "Цены PS5 и Xbox за $(TZ=Asia/Tashkent date +%F)"
-          git push
+          # Если пока шёл сбор в репозиторий что-то запушили, догоняем и пробуем ещё раз.
+          # -X theirs при rebase оставляет наши свежие данные, если файлы истории разошлись.
+          for i in 1 2 3; do
+            git push && exit 0
+            git pull --rebase -X theirs || exit 1
+          done
+          exit 1
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
